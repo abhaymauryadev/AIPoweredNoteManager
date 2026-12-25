@@ -4,6 +4,8 @@ import {authOptions} from "../auth/[...nextauth]/route.js";
 import {connectDB} from "@/lib/db.js";
 import Note from "@/models/Note.js";
 import Folder from "@/models/Folder.js";
+import { sanitizeNoteContent } from "@/lib/sanitize.js";
+import { userOwnsFolder } from "@/lib/validate.js";
 
 export async function GET() {
         const session = await getServerSession(authOptions);
@@ -32,6 +34,9 @@ export async function POST(req){
 
         try {
             let folderId = body.folderId;
+            if (folderId && !(await userOwnsFolder(session.user.id, folderId))) {
+                return NextResponse.json({message: "Folder not found"}, {status: 404});
+            }
             if (!folderId) {
                 let folder = await Folder.findOne({ userId: session.user.id, name: "General" });
                 if (!folder) {
@@ -42,7 +47,7 @@ export async function POST(req){
 
             const note = await Note.create({
                 title: body.title,
-                content: body.content,
+                content: sanitizeNoteContent(body.content),
                 userId: session.user.id,
                 folderId,
                 tags: Array.isArray(body.tags) ? body.tags : [],
