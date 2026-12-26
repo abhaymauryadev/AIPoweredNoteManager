@@ -6,6 +6,11 @@ import GitHubProvider from "next-auth/providers/github";
 import { connectDB } from "@/lib/db";
 import User from "@/models/User";
 import bcrypt from "bcryptjs";
+import { normalizeEmail } from "@/lib/authUtils";
+import { isLockedOut, recordFailure, clearFailures } from "@/lib/authRateLimit";
+
+// Valid bcrypt hash, compared against when the user doesn't exist so timing doesn't reveal it.
+const DUMMY_HASH = "$2b$10$YudcEJCBV0.bLUbqtfTfb.rUT0r6dM/gH0u3WuyxOzVRBUASUa.YC";
 
 export const authOptions = {
   providers: [
@@ -25,24 +30,30 @@ export const authOptions = {
         email: { label: "Email", type: "email" },
         password: { label: "Password", type: "password" },
       },
-      async authorize(credentials) {
-        await connectDB();
+      async authorize(credentials, req) {
+        const email = normalizeEmail(credentials?.email);
+        const password = typeof credentials?.password === "string" ? credentials.password : "";
+        if (!email || !password) return null;
 
-        const user = await User.findOne({ email: credentials.email });
-        if (!user) throw new Error("User not found");
-
-        // Check if user is using OAuth (no password)
-        if (!user.password || user.provider !== "credentials") {
-          throw new Error("Please sign in with your OAuth provider");
+        const ip = (req?.headers?.["x-forwarded-for"] || "").split(",")[0].trim() || "unknown";
+        const keys = [`email:${email}`, `ip:${ip}`];
+        if (keys.some(isLockedOut)) {
+          throw new Error("Too many failed attempts. Try again later.");
         }
 
-        const isValid = await bcrypt.compare(
-          credentials.password,
-          user.password
-        );
+        await connectDB();
+        const user = await User.findOne({ email });
 
-        if (!isValid) throw new Error("Invalid password");
+        // Always run one bcrypt comparison; give the same null result for every failure.
+        const hash = user?.password && user.provider === "credentials" ? user.password : DUMMY_HASH;
+        const isValid = await bcrypt.compare(password, hash);
 
+        if (!user || !isValid || hash === DUMMY_HASH) {
+          keys.forEach(recordFailure);
+          return null;
+        }
+
+        clearFailures(keys[0]);
         return {
           id: user._id.toString(),
           email: user.email,

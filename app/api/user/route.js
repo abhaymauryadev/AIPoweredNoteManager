@@ -4,6 +4,7 @@ import { authOptions } from "../auth/[...nextauth]/route.js";
 import { connectDB } from "@/lib/db.js";
 import User from "@/models/User.js";
 import bcrypt from "bcryptjs";
+import { passwordError } from "@/lib/authUtils.js";
 
 // Get current user's profile
 export async function GET() {
@@ -93,11 +94,9 @@ export async function PUT(req) {
       );
     }
 
-    if (newPassword.length < 6) {
-      return NextResponse.json(
-        { message: "New password must be at least 6 characters long." },
-        { status: 400 }
-      );
+    const pwError = passwordError(newPassword);
+    if (pwError) {
+      return NextResponse.json({ message: pwError }, { status: 400 });
     }
 
     const isValid = await bcrypt.compare(currentPassword, user.password || "");
