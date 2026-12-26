@@ -2,10 +2,17 @@ import { NextResponse } from "next/server";
 import { connectDB } from "@/lib/db";
 import User from "@/models/User";
 import bcrypt from "bcryptjs";
+import { checkRegisterLimit } from "@/lib/authRateLimit";
 import { normalizeEmail, isValidEmail, passwordError } from "@/lib/authUtils";
 
 export async function POST(req) {
   try {
+    const ip = (req.headers.get("x-forwarded-for") || "").split(",")[0].trim() || "unknown";
+    const { allowed } = await checkRegisterLimit(ip);
+    if (!allowed) {
+      return NextResponse.json({ error: "Too many sign-ups. Please try again later." }, { status: 429 });
+    }
+
     const body = await req.json();
     const name = typeof body?.name === "string" ? body.name.trim() : "";
     const email = normalizeEmail(body?.email);

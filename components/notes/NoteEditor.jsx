@@ -69,7 +69,6 @@ export default function NoteEditor({ value, onChange, onEditorReady }) {
                     return true;
                 }
 
-                console.log("No image found in clipboard", text);
 
                 return false;
             },

@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useState } from "react";
-import { Search, Trash2, Sun, Moon, AlertCircle, Calendar } from "lucide-react";
+import { Search, Trash2, RotateCcw, Sun, Moon, AlertCircle, Calendar } from "lucide-react";
 
 // Calculate days between two dates
 function diffInDays(from, to) {
@@ -97,6 +97,23 @@ export default function TrashPage() {
       }
     } catch (error) {
       console.error("Error emptying trash:", error);
+    }
+  };
+
+  const handleRestore = async (id) => {
+    try {
+      const res = await fetch("/api/trash", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id }),
+      });
+      if (res.ok) {
+        setDeletedNotes((prev) => prev.filter((n) => n.id !== id));
+      } else {
+        console.error("Failed to restore note");
+      }
+    } catch (error) {
+      console.error("Error restoring note:", error);
     }
   };
 
@@ -264,6 +281,13 @@ export default function TrashPage() {
                     {note.category}
                   </span>
                 </div>
+                <button
+                  onClick={() => handleRestore(note.id)}
+                  className="flex items-center gap-1 text-sm text-blue-600 hover:text-blue-800 font-medium"
+                >
+                  <RotateCcw className="w-4 h-4" />
+                  Restore
+                </button>
               </div>
 
               {/* Content Preview */}
@@ -288,8 +312,7 @@ export default function TrashPage() {
                     />
                   </svg>
                   <span>
-                    Deleted: Oct {note.deletedAt.split("-")[2].split("T")[0]},{" "}
-                    2023
+                    Deleted: {new Date(note.deletedAt).toLocaleDateString()}
                   </span>
                 </div>
                 <span>•</span>

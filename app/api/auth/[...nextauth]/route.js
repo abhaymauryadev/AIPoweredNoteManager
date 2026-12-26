@@ -37,7 +37,7 @@ export const authOptions = {
 
         const ip = (req?.headers?.["x-forwarded-for"] || "").split(",")[0].trim() || "unknown";
         const keys = [`email:${email}`, `ip:${ip}`];
-        if (keys.some(isLockedOut)) {
+        if ((await Promise.all(keys.map(isLockedOut))).some(Boolean)) {
           throw new Error("Too many failed attempts. Try again later.");
         }
 
@@ -49,11 +49,11 @@ export const authOptions = {
         const isValid = await bcrypt.compare(password, hash);
 
         if (!user || !isValid || hash === DUMMY_HASH) {
-          keys.forEach(recordFailure);
+          await Promise.all(keys.map(recordFailure));
           return null;
         }
 
-        clearFailures(keys[0]);
+        await clearFailures(keys[0]);
         return {
           id: user._id.toString(),
           email: user.email,
@@ -68,36 +68,56 @@ export const authOptions = {
   callbacks: {
     async signIn({ user, account, profile }) {
       if (account?.provider === "google" || account?.provider === "github") {
+        const email = normalizeEmail(user?.email);
+        if (!email) return false; // can't safely identify the account
+
         await connectDB();
-        
-        let existingUser = await User.findOne({ email: user.email });
-        
+        const existingUser = await User.findOne({ email });
+
         if (!existingUser) {
-          // Create new user for OAuth provider
-          existingUser = await User.create({
-            name: user.name,
-            email: user.email,
+          const created = await User.create({
+            name: user.name || email.split("@")[0],
+            email,
             provider: account.provider,
             providerId: account.providerAccountId,
-            password: "", // OAuth users don't need password
           });
-        } else if (existingUser.provider !== account.provider) {
-          // Update existing user if they're using a different provider
-          existingUser.provider = account.provider;
-          existingUser.providerId = account.providerAccountId;
-          await existingUser.save();
+          user.id = created._id.toString();
+          return true;
         }
 
-        // Ensure the session uses the MongoDB ObjectId, not provider account id.
+        if (existingUser.provider === account.provider) {
+          // Same provider as before: the same person signing in again.
+          user.id = existingUser._id.toString();
+          return true;
+        }
+
+        // The email belongs to an account created another way. Only link it when the provider
+        // vouches that the email is verified; otherwise anyone could pre-register someone's
+        // email with a password and take over their account when they first sign in with OAuth.
+        const emailVerified = account.provider === "google" && profile?.email_verified === true;
+        if (!emailVerified) return false;
+
+        // Linking drops any password so a pre-registered password can no longer be used.
+        existingUser.provider = account.provider;
+        existingUser.providerId = account.providerAccountId;
+        existingUser.password = "";
+        await existingUser.save();
         user.id = existingUser._id.toString();
       }
       return true;
     },
-    async jwt({ token, user, account }) {
+    async jwt({ token, user }) {
       if (user) {
         token.id = user.id || user._id?.toString();
         token.email = user.email;
         token.name = user.name;
+        return token;
+      }
+
+      // On later requests, make sure the account still exists. Throwing makes the session invalid.
+      if (token?.id) {
+        await connectDB();
+        if (!(await User.exists({ _id: token.id }))) throw new Error("Account no longer exists");
       }
       return token;
     },
