@@ -566,6 +566,14 @@ function ExportOptions() {
     }
   }
 
+  const escapeHtml = (value) =>
+    String(value ?? "")
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;")
+      .replace(/'/g, "&#39;");
+
   async function exportNotesAsPDF() {
     try {
       setExporting(true);
@@ -590,11 +598,11 @@ function ExportOptions() {
 <body>
   <h1>Notes Export</h1>
   ${notes.map((note) => {
-    const title = note.title || "Untitled note";
+    const title = escapeHtml(note.title || "Untitled note");
     const date = note.createdAt ? new Date(note.createdAt).toLocaleString() : "";
-    const tags = Array.isArray(note.tags) && note.tags.length > 0 ? `Tags: ${note.tags.join(", ")}` : "";
+    const tags = Array.isArray(note.tags) && note.tags.length > 0 ? `Tags: ${escapeHtml(note.tags.join(", "))}` : "";
     const summary = includeSummaries && Array.isArray(note.summary) && note.summary.length > 0
-      ? `<h3>AI Summary</h3><p>${note.summary.join("<br/><br/>")}</p>`
+      ? `<h3>AI Summary</h3><p>${note.summary.map(escapeHtml).join("<br/><br/>")}</p>`
       : "";
     const content = note.content || "";
     return `<div class="note">

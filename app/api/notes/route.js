@@ -30,10 +30,17 @@ export async function GET(req) {
                 .skip(paginated ? (page - 1) * limit : 0)
                 .limit(limit);
 
-            if (!paginated) return NextResponse.json({notes}, {status: 200});
+            // Sanitise on read so notes saved before sanitising existed are safe to render/export.
+            const safeNotes = notes.map((n) => {
+                const o = n.toObject();
+                o.content = sanitizeNoteContent(o.content);
+                return o;
+            });
+
+            if (!paginated) return NextResponse.json({notes: safeNotes}, {status: 200});
 
             const total = await Note.countDocuments(filter);
-            return NextResponse.json({notes, page, limit, total, hasMore: page * limit < total}, {status: 200});
+            return NextResponse.json({notes: safeNotes, page, limit, total, hasMore: page * limit < total}, {status: 200});
         } catch (error) {
             return NextResponse.json({message: "Internal Server Error"}, {status: 500});
         }
