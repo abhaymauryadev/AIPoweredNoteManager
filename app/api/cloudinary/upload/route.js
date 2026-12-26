@@ -3,6 +3,9 @@ import { getServerSession } from "next-auth";
 import { authOptions } from "../../auth/[...nextauth]/route.js";
 import crypto from "crypto";
 
+const MAX_BYTES = 5 * 1024 * 1024;
+const ALLOWED_TYPES = ["image/jpeg", "image/png", "image/gif", "image/webp"];
+
 export async function POST(request) {
   const session = await getServerSession(authOptions);
   if (!session) {
@@ -17,10 +20,21 @@ export async function POST(request) {
     return NextResponse.json({ message: "Cloudinary is not configured." }, { status: 500 });
   }
 
-  const formData = await request.formData();
+  let formData;
+  try {
+    formData = await request.formData();
+  } catch {
+    return NextResponse.json({ message: "Invalid upload." }, { status: 400 });
+  }
   const file = formData.get("file");
   if (!file || typeof file === "string") {
     return NextResponse.json({ message: "No file uploaded." }, { status: 400 });
+  }
+  if (!ALLOWED_TYPES.includes(file.type)) {
+    return NextResponse.json({ message: "Only JPEG, PNG, GIF or WebP images are allowed." }, { status: 415 });
+  }
+  if (file.size > MAX_BYTES) {
+    return NextResponse.json({ message: "Image must be 5 MB or smaller." }, { status: 413 });
   }
 
   const timestamp = Math.round(Date.now() / 1000);
@@ -52,7 +66,6 @@ export async function POST(request) {
     return NextResponse.json(
       {
         message: result.error?.message || "Cloudinary upload failed.",
-        details: result,
       },
       { status: cloudinaryResponse.status }
     );

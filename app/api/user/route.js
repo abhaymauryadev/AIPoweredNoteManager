@@ -5,6 +5,7 @@ import { connectDB } from "@/lib/db.js";
 import User from "@/models/User.js";
 import bcrypt from "bcryptjs";
 import { passwordError } from "@/lib/authUtils.js";
+import { validatePreferences, validateProfileImage } from "@/lib/validate.js";
 
 // Get current user's profile
 export async function GET() {
@@ -44,7 +45,12 @@ export async function PUT(req) {
     return NextResponse.json({ message: "Unauthorized" }, { status: 401 });
   }
 
-  const body = await req.json();
+  let body;
+  try {
+    body = await req.json();
+  } catch {
+    return NextResponse.json({ message: "Invalid JSON body" }, { status: 400 });
+  }
   const { name, currentPassword, newPassword, confirmPassword, preferences, profileImage } = body;
 
   await connectDB();
@@ -56,18 +62,25 @@ export async function PUT(req) {
 
   // Update basic profile (name)
   if (typeof name === "string" && name.trim().length > 0) {
+    if (name.trim().length > 100) {
+      return NextResponse.json({ message: "Name is too long" }, { status: 400 });
+    }
     user.name = name.trim();
   }
 
-  if (typeof profileImage === "string") {
-    user.profileImage = profileImage;
+  if (profileImage !== undefined) {
+    const checked = validateProfileImage(profileImage);
+    if (checked.error) return NextResponse.json({ message: checked.error }, { status: 400 });
+    user.profileImage = checked.value;
   }
 
-  // Update preferences if provided
-  if (preferences && typeof preferences === "object") {
+  // Update preferences if provided (unknown keys are dropped)
+  if (preferences !== undefined) {
+    const checked = validatePreferences(preferences);
+    if (checked.error) return NextResponse.json({ message: checked.error }, { status: 400 });
     user.preferences = {
       ...(user.preferences?.toObject?.() || user.preferences || {}),
-      ...preferences,
+      ...checked.value,
     };
   }
 
