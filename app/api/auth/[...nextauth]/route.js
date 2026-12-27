@@ -12,6 +12,21 @@ import { isLockedOut, recordFailure, clearFailures } from "@/lib/authRateLimit";
 // Valid bcrypt hash, compared against when the user doesn't exist so timing doesn't reveal it.
 const DUMMY_HASH = "$2b$10$YudcEJCBV0.bLUbqtfTfb.rUT0r6dM/gH0u3WuyxOzVRBUASUa.YC";
 
+// GitHub's profile doesn't say whether the email is verified, so ask its API.
+async function isGithubEmailVerified(accessToken, email) {
+  if (!accessToken) return false;
+  try {
+    const res = await fetch("https://api.github.com/user/emails", {
+      headers: { Authorization: `Bearer ${accessToken}`, Accept: "application/vnd.github+json" },
+    });
+    if (!res.ok) return false;
+    const list = await res.json();
+    return Array.isArray(list) && list.some((e) => e.verified === true && normalizeEmail(e.email) === email);
+  } catch {
+    return false;
+  }
+}
+
 export const authOptions = {
   providers: [
     GoogleProvider({
@@ -52,6 +67,9 @@ export const authOptions = {
           await Promise.all(keys.map(recordFailure));
           return null;
         }
+
+        // Only reached with the correct password, so this doesn't reveal anything to a guesser.
+        if (user.emailVerified === false) throw new Error("EMAIL_NOT_VERIFIED");
 
         await clearFailures(keys[0]);
         return {
@@ -94,7 +112,10 @@ export const authOptions = {
         // The email belongs to an account created another way. Only link it when the provider
         // vouches that the email is verified; otherwise anyone could pre-register someone's
         // email with a password and take over their account when they first sign in with OAuth.
-        const emailVerified = account.provider === "google" && profile?.email_verified === true;
+        const emailVerified =
+          account.provider === "google"
+            ? profile?.email_verified === true
+            : await isGithubEmailVerified(account.access_token, email);
         if (!emailVerified) return false;
 
         // Linking drops any password so a pre-registered password can no longer be used.

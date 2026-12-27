@@ -12,6 +12,7 @@ export default function RegisterPage() {
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
   const [loading, setLoading] = useState(false);
 
   const handleCredentialsSignup = async (e) => {
@@ -48,6 +49,14 @@ export default function RegisterPage() {
 
       if (!response.ok) {
         setError(data.error || "Something went wrong");
+        setLoading(false);
+        return;
+      }
+
+      // Email verification enabled: the user must click the link we emailed before signing in.
+      if (data.verify) {
+        setError("");
+        setNotice("Check your email for a verification link, then sign in.");
         setLoading(false);
         return;
       }
@@ -89,6 +98,11 @@ export default function RegisterPage() {
 
           {/* Registration Form */}
           <form onSubmit={handleCredentialsSignup} className="space-y-4">
+            {notice && (
+              <div className="bg-green-50 border border-green-200 text-green-700 px-4 py-3 rounded-lg text-sm">
+                {notice}
+              </div>
+            )}
             {error && (
               <div className="bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 text-red-600 dark:text-red-400 px-4 py-3 rounded-lg text-sm">
                 {error}

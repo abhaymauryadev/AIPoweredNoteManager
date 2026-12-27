@@ -84,9 +84,29 @@ export default function NewNotePage() {
     router.back();
   };
 
+  // Downloads the note being written as a Markdown file.
   const handleExport = () => {
-    console.log("Export note");
-    // Future: Implement export functionality
+    const title = noteTitle?.trim() || "Untitled note";
+    const body = (noteContent || "")
+      .replace(/<\/(p|h[1-6]|li|div)>/gi, "\n")
+      .replace(/<br\s*\/?>/gi, "\n")
+      .replace(/<[^>]*>/g, "")
+      .replace(/&nbsp;/g, " ")
+      .replace(/&lt;/g, "<")
+      .replace(/&gt;/g, ">")
+      .replace(/&amp;/g, "&")
+      .replace(/\n{3,}/g, "\n\n")
+      .trim();
+
+    const blob = new Blob([`# ${title}\n\n${body}\n`], { type: "text/markdown;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `${title.replace(/[^\w\- ]+/g, "").trim().slice(0, 60) || "note"}.md`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
   };
 
   const handleSave = async () => {

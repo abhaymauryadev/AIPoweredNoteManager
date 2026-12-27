@@ -31,6 +31,21 @@ const UserSchema = new mongoose.Schema(
             default:"credentials",
         },
         
+        // false = signed up with email and not yet verified. Missing (older accounts) counts as verified.
+        emailVerified:{
+            type:Boolean,
+        },
+
+        verifyTokenHash:{
+            type:String,
+            select:false,
+        },
+
+        verifyExpires:{
+            type:Date,
+            select:false,
+        },
+
         providerId:{
             type:String,
             sparse:true,

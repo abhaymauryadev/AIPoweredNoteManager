@@ -1,7 +1,7 @@
 "use client";
 
 import { signIn } from "next-auth/react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 
@@ -10,6 +10,14 @@ export default function LoginPage() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
+
+  // Result of clicking the emailed verification link (?verified=1 or ?verified=invalid)
+  useEffect(() => {
+    const status = new URLSearchParams(window.location.search).get("verified");
+    if (status === "1") setNotice("Email verified. You can sign in now.");
+    else if (status) setError("That verification link is invalid or has expired.");
+  }, []);
   const [loading, setLoading] = useState(false);
 
   const handleCredentialsLogin = async (e) => {
@@ -25,7 +33,11 @@ export default function LoginPage() {
       });
 
       if (result?.error) {
-        setError("Invalid email or password");
+        setError(
+          result.error === "EMAIL_NOT_VERIFIED"
+            ? "Please verify your email first. Check your inbox for the link."
+            : "Invalid email or password"
+        );
       } else {
         router.push("/dashboard");
         router.refresh();
@@ -53,6 +65,11 @@ export default function LoginPage() {
           </div>
           {/* Credentials Form */}
           <form onSubmit={handleCredentialsLogin} className="space-y-4">
+            {notice && (
+              <div className="bg-green-50 border border-green-200 text-green-700 px-4 py-3 rounded-lg text-sm">
+                {notice}
+              </div>
+            )}
             {error && (
               <div className="bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 text-red-600 dark:text-red-400 px-4 py-3 rounded-lg text-sm">
                 {error}
